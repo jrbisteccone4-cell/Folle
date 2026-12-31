@@ -14,17 +14,20 @@
     #hud {
       position: fixed; top: 15px; left: 15px; right: 15px;
       display: flex; justify-content: space-between; align-items: flex-start;
-      color: #b8c4b8; font-size: 14px; z-index: 10; pointer-events: none;
+      color: #b8c4b8; font-size: 13px; z-index: 10; pointer-events: none;
       text-shadow: 0 0 6px #000;
     }
     #hud-left {
-      display: flex; flex-direction: column; gap: 8px;
+      display: flex; flex-direction: column; gap: 7px;
     }
     .bar-wrap {
-      width: 110px; height: 10px; border: 1px solid #555; background: #111; margin-top: 4px;
+      width: 115px; height: 9px; border: 1px solid #555; background: #111; margin-top: 3px;
     }
     #battery-bar {
-      width: 100%; height: 100%; background: #9ef01a; transition: width 0.2s, background 0.3s;
+      width: 100%; height: 100%; background: #9ef01a; transition: width 0.15s, background 0.3s;
+    }
+    #stamina-bar {
+      width: 100%; height: 100%; background: #00b4d8; transition: width 0.1s, background 0.3s;
     }
     #radar {
       width: 96px; height: 96px; border-radius: 50%;
@@ -46,13 +49,21 @@
       position: absolute; top: 35px; left: 35px; width: 50px; height: 50px;
       border-radius: 50%; background: rgba(255,255,255,0.28); pointer-events: none;
     }
-    #btn-torch {
-      position: fixed; bottom: 40px; right: 30px; width: 70px; height: 70px;
-      border-radius: 50%; border: 2px solid rgba(255,255,255,0.3);
-      background: rgba(20,20,20,0.7); color: #fff; font-size: 12px;
-      font-weight: bold; z-index: 15; display: flex; align-items: center; justify-content: center;
+    #action-btns {
+      position: fixed; bottom: 30px; right: 25px;
+      display: flex; flex-direction: column; gap: 14px; align-items: center; z-index: 15;
     }
-    #btn-torch:active { background: rgba(255,255,255,0.2); }
+    .act-btn {
+      width: 66px; height: 66px; border-radius: 50%;
+      border: 2px solid rgba(255,255,255,0.3);
+      background: rgba(20,20,20,0.72); color: #fff; font-size: 11px;
+      font-weight: bold; display: flex; align-items: center; justify-content: center;
+      font-family: inherit;
+    }
+    .act-btn:active, .act-btn.active {
+      background: rgba(255,255,255,0.25);
+      border-color: #00b4d8;
+    }
     #overlay {
       position: fixed; inset: 0; background: rgba(0,0,0,0.94);
       display: flex; flex-direction: column; justify-content: center; align-items: center;
@@ -71,15 +82,24 @@
       position: fixed; inset: 0; pointer-events: none; z-index: 5;
       background: radial-gradient(circle, transparent 50%, rgba(0,0,0,0.85) 100%);
     }
+    #scare-flash {
+      position: fixed; inset: 0; pointer-events: none; z-index: 25;
+      background: rgba(217, 4, 41, 0); transition: background 0.08s;
+    }
   </style>
 </head>
 <body>
   <div id="vignette"></div>
+  <div id="scare-flash"></div>
   <div id="hud">
     <div id="hud-left">
       <div>
         BATTERIA TORCIA
         <div class="bar-wrap"><div id="battery-bar"></div></div>
+      </div>
+      <div>
+        STAMINA
+        <div class="bar-wrap"><div id="stamina-bar"></div></div>
       </div>
       <div id="keys-txt">CHIAVI: 0 / 5</div>
     </div>
@@ -87,11 +107,15 @@
   </div>
   <div id="crosshair"></div>
   <div id="joy-zone"><div id="joy-knob"></div></div>
-  <button id="btn-torch" type="button">TORCIA</button>
+
+  <div id="action-btns">
+    <button id="btn-sprint" class="act-btn" type="button">CORRI</button>
+    <button id="btn-torch" class="act-btn" type="button">TORCIA</button>
+  </div>
 
   <div id="overlay">
     <h1>IL CORRIDOIO</h1>
-    <p>Trova i 5 frammenti luminosi nel buio.<br>Spegni la torcia per risparmiare batteria e non farti notare.<br>Usa le cuffie per l'audio.</p>
+    <p>Trova i 5 frammenti luminosi nel buio.<br>Raccogli le pile verdi e usa la corsa solo se necessario.<br>Usa le cuffie per l'audio.</p>
     <button id="start-btn" type="button">ENTRA NEL BUIO</button>
   </div>
 
@@ -144,13 +168,13 @@
       osc.start(); osc.stop(audioCtx.currentTime + 0.05);
     }
 
-    function playPickup() {
+    function playPickup(freqStart = 520, freqEnd = 1040) {
       if (!audioCtx) return;
       const osc = audioCtx.createOscillator();
       const gain = audioCtx.createGain();
       osc.type = 'sine';
-      osc.frequency.setValueAtTime(520, audioCtx.currentTime);
-      osc.frequency.exponentialRampToValueAtTime(1040, audioCtx.currentTime + 0.35);
+      osc.frequency.setValueAtTime(freqStart, audioCtx.currentTime);
+      osc.frequency.exponentialRampToValueAtTime(freqEnd, audioCtx.currentTime + 0.35);
       gain.gain.setValueAtTime(0.25, audioCtx.currentTime);
       gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.35);
       osc.connect(gain); gain.connect(audioCtx.destination);
@@ -164,10 +188,43 @@
       osc.type = 'sine';
       osc.frequency.setValueAtTime(65, audioCtx.currentTime);
       osc.frequency.exponentialRampToValueAtTime(28, audioCtx.currentTime + 0.18);
-      gain.gain.setValueAtTime(Math.min(0.4, intensity), audioCtx.currentTime);
+      gain.gain.setValueAtTime(Math.min(0.42, intensity), audioCtx.currentTime);
       gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.2);
       osc.connect(gain); gain.connect(audioCtx.destination);
       osc.start(); osc.stop(audioCtx.currentTime + 0.2);
+    }
+
+    function playJumpscareSound() {
+      if (!audioCtx) return;
+      const now = audioCtx.currentTime;
+      // Urlo distorto multi-oscillatore + rumore bianco
+      [140, 295, 620, 1180].forEach((freq, idx) => {
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = idx % 2 === 0 ? 'sawtooth' : 'square';
+        osc.frequency.setValueAtTime(freq, now);
+        osc.frequency.exponentialRampToValueAtTime(freq * 1.9, now + 0.15);
+        osc.frequency.exponentialRampToValueAtTime(55, now + 0.85);
+        gain.gain.setValueAtTime(0.22, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.85);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start(now);
+        osc.stop(now + 0.85);
+      });
+
+      const bufferSize = audioCtx.sampleRate * 0.8;
+      const noiseBuffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
+      const data = noiseBuffer.getChannelData(0);
+      for (let i = 0; i < bufferSize; i++) data[i] = Math.random() * 2 - 1;
+      const noise = audioCtx.createBufferSource();
+      noise.buffer = noiseBuffer;
+      const nGain = audioCtx.createGain();
+      nGain.gain.setValueAtTime(0.35, now);
+      nGain.gain.exponentialRampToValueAtTime(0.001, now + 0.8);
+      noise.connect(nGain);
+      nGain.connect(audioCtx.destination);
+      noise.start(now);
     }
 
     // --- SCENA E RENDERER ---
@@ -228,6 +285,15 @@
     scene.add(torchTarget);
     torch.target = torchTarget;
 
+    // --- PUNTI DI INTERESSE (CHIAVI E PILE) ---
+    const keySpots = [[-22, -22], [22, -20], [-20, 22], [23, 21], [0, -28]];
+    const batterySpots = [[-12, -10], [14, -8], [-15, 12], [11, 16], [0, 24], [-26, 2]];
+    const protectedSpots = [...keySpots, ...batterySpots, [0, 0], [25, -25]];
+
+    function isNearProtectedSpot(x, z, minDist = 3.2) {
+      return protectedSpots.some(([sx, sz]) => Math.hypot(x - sx, z - sz) < minDist);
+    }
+
     // --- LABIRINTO / PILASTRI E MURI ---
     const colliders = [];
     const boxGeo = new THREE.BoxGeometry(2.4, 3.8, 2.4);
@@ -246,8 +312,8 @@
 
     for (let x = -26; x <= 26; x += 6) {
       for (let z = -26; z <= 26; z += 6) {
-        if (Math.abs(x) < 4 && Math.abs(z) < 4) continue;
-        if (Math.random() > 0.25) {
+        if (isNearProtectedSpot(x, z, 3.4)) continue;
+        if (Math.random() > 0.28) {
           const m = new THREE.Mesh(boxGeo, wallMat);
           m.position.set(x, 1.9, z);
           m.castShadow = true;
@@ -262,7 +328,6 @@
     const keys = [];
     const keyGeo = new THREE.OctahedronGeometry(0.32, 0);
     const keyMat = new THREE.MeshBasicMaterial({ color: 0x00f5d4 });
-    const keySpots = [[-22, -22], [22, -20], [-20, 22], [23, 21], [0, -28]];
 
     keySpots.forEach(([x, z]) => {
       const mesh = new THREE.Mesh(keyGeo, keyMat);
@@ -273,6 +338,21 @@
       keys.push({ mesh, collected: false });
     });
 
+    // --- PILE RICARICABILI ---
+    const batteries = [];
+    const batGeo = new THREE.CylinderGeometry(0.14, 0.14, 0.36, 10);
+    const batMat = new THREE.MeshBasicMaterial({ color: 0x9ef01a });
+
+    batterySpots.forEach(([x, z]) => {
+      const mesh = new THREE.Mesh(batGeo, batMat);
+      mesh.position.set(x, 0.9, z);
+      mesh.rotation.z = 0.25;
+      const glow = new THREE.PointLight(0x9ef01a, 1.6, 4.5);
+      mesh.add(glow);
+      scene.add(mesh);
+      batteries.push({ mesh, collected: false });
+    });
+
     // --- ENTITÀ OSTILE ---
     const entityGroup = new THREE.Group();
     const bodyMesh = new THREE.Mesh(
@@ -280,13 +360,23 @@
       new THREE.MeshBasicMaterial({ color: 0x050505 })
     );
     bodyMesh.position.y = 1.35;
-    const eyeGeo = new THREE.SphereGeometry(0.05, 8, 8);
+    const eyeGeo = new THREE.SphereGeometry(0.055, 8, 8);
     const eyeMat = new THREE.MeshBasicMaterial({ color: 0xff002b });
     const eyeL = new THREE.Mesh(eyeGeo, eyeMat);
     const eyeR = new THREE.Mesh(eyeGeo, eyeMat);
-    eyeL.position.set(-0.11, 2.35, 0.32);
-    eyeR.position.set(0.11, 2.35, 0.32);
-    entityGroup.add(bodyMesh, eyeL, eyeR);
+    eyeL.position.set(-0.11, 2.25, 0.32);
+    eyeR.position.set(0.11, 2.25, 0.32);
+
+    const mouthMesh = new THREE.Mesh(
+      new THREE.BoxGeometry(0.18, 0.28, 0.08),
+      new THREE.MeshBasicMaterial({ color: 0x800016 })
+    );
+    mouthMesh.position.set(0, 1.95, 0.33);
+
+    const scareLight = new THREE.PointLight(0xff002b, 0, 5);
+    scareLight.position.set(0, 2.1, 0.8);
+
+    entityGroup.add(bodyMesh, eyeL, eyeR, mouthMesh, scareLight);
     entityGroup.position.set(25, 0, -25);
     scene.add(entityGroup);
 
@@ -354,6 +444,15 @@
         return { px, py };
       }
 
+      // Pile sul radar
+      batteries.forEach(b => {
+        if (b.collected) return;
+        const p = worldToRadar(b.mesh.position.x, b.mesh.position.z);
+        radarCtx.fillStyle = '#9ef01a';
+        radarCtx.fillRect(p.px - 1.8, p.py - 1.8, 3.6, 3.6);
+      });
+
+      // Chiavi sul radar
       keys.forEach(k => {
         if (k.collected) return;
         const p = worldToRadar(k.mesh.position.x, k.mesh.position.z);
@@ -363,6 +462,7 @@
         radarCtx.fill();
       });
 
+      // Entità sul radar
       const ep = worldToRadar(entityGroup.position.x, entityGroup.position.z);
       const pulse = 0.55 + 0.45 * Math.sin(performance.now() * 0.012);
       radarCtx.fillStyle = distToEntity < 18 ? `rgba(255, 0, 43, ${0.4 + 0.6 * pulse})` : 'rgba(255, 0, 43, 0.35)';
@@ -370,6 +470,7 @@
       radarCtx.arc(ep.px, ep.py, distToEntity < 14 ? 4.2 : 3.2, 0, Math.PI * 2);
       radarCtx.fill();
 
+      // Giocatore al centro
       radarCtx.fillStyle = '#ffffff';
       radarCtx.beginPath();
       radarCtx.arc(cx, cy, 3.2, 0, Math.PI * 2);
@@ -378,9 +479,16 @@
 
     // --- STATO DI GIOCO & CONTROLLI TOUCH ---
     let playing = false;
+    let jumpscareActive = false;
+    let jumpscareTimer = 0;
+
     let battery = 100;
+    let stamina = 100;
+    let exhausted = false;
+    let isSprinting = false;
     let torchOn = true;
     let keysFound = 0;
+
     let yaw = 0, pitch = 0;
     let joyVec = { x: 0, y: 0 };
     let joyTouchId = null;
@@ -391,26 +499,47 @@
     const joyZone = document.getElementById('joy-zone');
     const joyKnob = document.getElementById('joy-knob');
     const batteryBar = document.getElementById('battery-bar');
+    const staminaBar = document.getElementById('stamina-bar');
     const keysTxt = document.getElementById('keys-txt');
     const overlay = document.getElementById('overlay');
     const startBtn = document.getElementById('start-btn');
+    const btnSprint = document.getElementById('btn-sprint');
+    const scareFlash = document.getElementById('scare-flash');
 
     document.getElementById('btn-torch').addEventListener('touchstart', (e) => {
       e.preventDefault();
-      if (!playing || battery <= 0) return;
+      if (!playing || jumpscareActive || battery <= 0) return;
       torchOn = !torchOn;
       torch.visible = torchOn;
       playClick();
     }, { passive: false });
 
+    btnSprint.addEventListener('touchstart', (e) => {
+      e.preventDefault();
+      if (!playing || jumpscareActive) return;
+      isSprinting = true;
+      btnSprint.classList.add('active');
+    }, { passive: false });
+
+    btnSprint.addEventListener('touchend', (e) => {
+      e.preventDefault();
+      isSprinting = false;
+      btnSprint.classList.remove('active');
+    }, { passive: false });
+
+    btnSprint.addEventListener('touchcancel', () => {
+      isSprinting = false;
+      btnSprint.classList.remove('active');
+    });
+
     window.addEventListener('touchstart', (e) => {
-      if (!playing) return;
+      if (!playing || jumpscareActive) return;
       for (const t of e.changedTouches) {
         const rect = joyZone.getBoundingClientRect();
         if (t.clientX >= rect.left - 20 && t.clientX <= rect.right + 20 &&
             t.clientY >= rect.top - 20 && t.clientY <= rect.bottom + 20 && joyTouchId === null) {
           joyTouchId = t.identifier;
-        } else if (t.clientX > window.innerWidth * 0.35 && lookTouchId === null) {
+        } else if (t.clientX > window.innerWidth * 0.35 && t.clientX < window.innerWidth - 95 && lookTouchId === null) {
           lookTouchId = t.identifier;
           lastLook = { x: t.clientX, y: t.clientY };
         }
@@ -418,7 +547,7 @@
     }, { passive: true });
 
     window.addEventListener('touchmove', (e) => {
-      if (!playing) return;
+      if (!playing || jumpscareActive) return;
       for (const t of e.changedTouches) {
         if (t.identifier === joyTouchId) {
           const rect = joyZone.getBoundingClientRect();
@@ -454,10 +583,27 @@
       }
     });
 
+    function triggerJumpscare() {
+      if (jumpscareActive) return;
+      jumpscareActive = true;
+      jumpscareTimer = 0.95;
+      isSprinting = false;
+      btnSprint.classList.remove('active');
+      scareLight.intensity = 14;
+      scareFlash.style.background = 'rgba(217, 4, 41, 0.45)';
+      setTimeout(() => { scareFlash.style.background = 'rgba(217, 4, 41, 0.12)'; }, 120);
+      playJumpscareSound();
+    }
+
     function endGame(title, msg, color = '#d90429') {
       playing = false;
+      jumpscareActive = false;
+      scareLight.intensity = 0;
+      scareFlash.style.background = 'rgba(217, 4, 41, 0)';
       joyTouchId = null;
       lookTouchId = null;
+      isSprinting = false;
+      btnSprint.classList.remove('active');
       joyVec = { x: 0, y: 0 };
       joyKnob.style.transform = 'translate(0px, 0px)';
       overlay.style.display = 'flex';
@@ -472,17 +618,35 @@
       initAudio();
       camera.position.set(0, 1.65, 0);
       yaw = 0; pitch = 0;
-      battery = 100; torchOn = true; torch.visible = true;
+      battery = 100;
+      stamina = 100;
+      exhausted = false;
+      torchOn = true;
+      torch.visible = true;
       keysFound = 0;
       keysTxt.textContent = 'CHIAVI: 0 / 5';
       keys.forEach(k => { k.collected = false; k.mesh.visible = true; });
+      batteries.forEach(b => { b.collected = false; b.mesh.visible = true; });
       entityGroup.position.set(25, 0, -25);
+      scareLight.intensity = 0;
+      scareFlash.style.background = 'rgba(217, 4, 41, 0)';
       overlay.style.display = 'none';
+      jumpscareActive = false;
       playing = true;
     }
 
     startBtn.addEventListener('touchstart', startGame, { passive: false });
     startBtn.addEventListener('click', startGame);
+
+    // Funzione helper collisioni circolari contro i pilastri
+    function canMoveTo(x, z, radius) {
+      for (const c of colliders) {
+        if (Math.hypot(x - c.x, z - c.z) < (c.r - 0.1 + radius)) {
+          return false;
+        }
+      }
+      return true;
+    }
 
     // --- LOOP PRINCIPALE ---
     const clock = new THREE.Clock();
@@ -495,17 +659,52 @@
         camera.position.z - entityGroup.position.z
       );
 
-      if (playing) {
+      if (playing && jumpscareActive) {
+        jumpscareTimer -= dt;
+        // Blocca l'entità davanti alla faccia del giocatore e fa tremare la visuale
+        const forward = new THREE.Vector3(-Math.sin(yaw), 0, -Math.cos(yaw));
+        entityGroup.position.set(
+          camera.position.x + forward.x * 1.15,
+          0,
+          camera.position.z + forward.z * 1.15
+        );
+        entityGroup.lookAt(camera.position.x, 0, camera.position.z);
+
+        camera.rotation.order = 'YXZ';
+        camera.rotation.y = yaw + (Math.random() - 0.5) * 0.22;
+        camera.rotation.x = 0.12 + (Math.random() - 0.5) * 0.22;
+        camera.position.y = 1.75 + (Math.random() - 0.5) * 0.14;
+
+        torch.position.copy(camera.position);
+        torchTarget.position.set(entityGroup.position.x, 2.1, entityGroup.position.z);
+
+        if (jumpscareTimer <= 0) {
+          endGame('TI HA PRESO', 'Non dovevi restare così a lungo con la luce accesa.');
+        }
+      } else if (playing) {
         camera.rotation.order = 'YXZ';
         camera.rotation.y = yaw;
         camera.rotation.x = pitch;
 
-        const speed = 4.2 * dt;
+        const isMoving = Math.hypot(joyVec.x, joyVec.y) > 0.1;
+        const canSprint = isSprinting && isMoving && !exhausted && stamina > 0;
+
+        if (canSprint) {
+          stamina = Math.max(0, stamina - dt * 34);
+          if (stamina === 0) exhausted = true;
+        } else {
+          stamina = Math.min(100, stamina + dt * 18);
+          if (stamina >= 30) exhausted = false;
+        }
+        staminaBar.style.width = stamina + '%';
+        staminaBar.style.background = exhausted ? '#f77f00' : '#00b4d8';
+
+        const moveSpeed = (canSprint ? 6.6 : 4.1) * dt;
         const forward = new THREE.Vector3(-Math.sin(yaw), 0, -Math.cos(yaw));
         const right = new THREE.Vector3(Math.cos(yaw), 0, -Math.sin(yaw));
         const move = new THREE.Vector3()
-          .addScaledVector(forward, -joyVec.y * speed)
-          .addScaledVector(right, joyVec.x * speed);
+          .addScaledVector(forward, -joyVec.y * moveSpeed)
+          .addScaledVector(right, joyVec.x * moveSpeed);
 
         const nextX = camera.position.x + move.x;
         const nextZ = camera.position.z + move.z;
@@ -517,10 +716,15 @@
         if (!hitX) camera.position.x = nextX;
         if (!hitZ) camera.position.z = nextZ;
 
-        if (Math.hypot(joyVec.x, joyVec.y) > 0.1) {
-          camera.position.y = 1.65 + Math.sin(clock.elapsedTime * 11) * 0.04;
+        if (isMoving) {
+          const bobFreq = canSprint ? 16 : 11;
+          const bobAmp = canSprint ? 0.065 : 0.04;
+          camera.position.y = 1.65 + Math.sin(clock.elapsedTime * bobFreq) * bobAmp;
+        } else {
+          camera.position.y = 1.65;
         }
 
+        // Torcia
         torch.position.copy(camera.position);
         const lookDir = new THREE.Vector3(0, 0, -1).applyEuler(camera.rotation);
         torchTarget.position.copy(camera.position).add(lookDir);
@@ -537,6 +741,7 @@
         batteryBar.style.width = battery + '%';
         batteryBar.style.background = battery > 30 ? '#9ef01a' : '#d90429';
 
+        // Raccolta chiavi
         keys.forEach(k => {
           if (!k.collected) {
             k.mesh.rotation.y += dt * 2;
@@ -545,7 +750,7 @@
               k.mesh.visible = false;
               keysFound++;
               keysTxt.textContent = `CHIAVI: ${keysFound} / 5`;
-              playPickup();
+              playPickup(520, 1040);
               if (keysFound >= 5) {
                 endGame('SEI SOPRAVVISSUTO', 'Hai recuperato tutti i frammenti e trovato la via d’uscita.', '#00f5d4');
               }
@@ -553,16 +758,54 @@
           }
         });
 
+        // Raccolta pile
+        batteries.forEach(b => {
+          if (!b.collected) {
+            b.mesh.rotation.y += dt * 2.5;
+            if (Math.hypot(camera.position.x - b.mesh.position.x, camera.position.z - b.mesh.position.z) < 1.35) {
+              b.collected = true;
+              b.mesh.visible = false;
+              battery = Math.min(100, battery + 45);
+              playPickup(380, 760);
+            }
+          }
+        });
+
+        // Movimento entità con collisione pilastri e aggiramento
         distToPlayer = Math.hypot(camera.position.x - entityGroup.position.x, camera.position.z - entityGroup.position.z);
-        const entitySpeed = torchOn ? 2.45 : 1.25;
+        const entitySpeed = (torchOn ? 2.55 : 1.3) * (canSprint ? 1.15 : 1.0);
         const dirToPlayer = new THREE.Vector3(
           camera.position.x - entityGroup.position.x,
           0,
           camera.position.z - entityGroup.position.z
         ).normalize();
-        entityGroup.position.addScaledVector(dirToPlayer, entitySpeed * dt);
+
+        const stepX = dirToPlayer.x * entitySpeed * dt;
+        const stepZ = dirToPlayer.z * entitySpeed * dt;
+        const eRad = 0.45;
+
+        const movedX = canMoveTo(entityGroup.position.x + stepX, entityGroup.position.z, eRad);
+        const movedZ = canMoveTo(entityGroup.position.x, entityGroup.position.z + stepZ, eRad);
+
+        if (movedX) entityGroup.position.x += stepX;
+        if (movedZ) entityGroup.position.z += stepZ;
+
+        // Se bloccata frontalmente da un pilastro, scivola lateralmente per aggirarlo
+        if (!movedX && !movedZ) {
+          const sideX = -dirToPlayer.z * entitySpeed * dt;
+          const sideZ = dirToPlayer.x * entitySpeed * dt;
+          if (canMoveTo(entityGroup.position.x + sideX, entityGroup.position.z + sideZ, eRad)) {
+            entityGroup.position.x += sideX;
+            entityGroup.position.z += sideZ;
+          } else if (canMoveTo(entityGroup.position.x - sideX, entityGroup.position.z - sideZ, eRad)) {
+            entityGroup.position.x -= sideX;
+            entityGroup.position.z -= sideZ;
+          }
+        }
+
         entityGroup.lookAt(camera.position.x, 0, camera.position.z);
 
+        // Battito cardiaco e innesco jumpscare
         if (distToPlayer < 16) {
           beatTimer += dt * (1 + (16 - distToPlayer) * 0.25);
           if (beatTimer > 0.9) {
@@ -571,7 +814,7 @@
           }
         }
         if (distToPlayer < 1.15) {
-          endGame('TI HA PRESO', 'Non dovevi restare così a lungo con la luce accesa.');
+          triggerJumpscare();
         }
       }
 
