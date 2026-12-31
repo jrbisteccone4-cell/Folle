@@ -13,15 +13,24 @@
     }
     #hud {
       position: fixed; top: 15px; left: 15px; right: 15px;
-      display: flex; justify-content: space-between; align-items: center;
+      display: flex; justify-content: space-between; align-items: flex-start;
       color: #b8c4b8; font-size: 14px; z-index: 10; pointer-events: none;
       text-shadow: 0 0 6px #000;
+    }
+    #hud-left {
+      display: flex; flex-direction: column; gap: 8px;
     }
     .bar-wrap {
       width: 110px; height: 10px; border: 1px solid #555; background: #111; margin-top: 4px;
     }
     #battery-bar {
       width: 100%; height: 100%; background: #9ef01a; transition: width 0.2s, background 0.3s;
+    }
+    #radar {
+      width: 96px; height: 96px; border-radius: 50%;
+      border: 1.5px solid rgba(0, 245, 212, 0.45);
+      background: rgba(2, 10, 10, 0.78);
+      box-shadow: 0 0 12px rgba(0, 0, 0, 0.85);
     }
     #crosshair {
       position: fixed; top: 50%; left: 50%; width: 4px; height: 4px;
@@ -65,11 +74,14 @@
 <body>
   <div id="vignette"></div>
   <div id="hud">
-    <div>
-      BATTERIA TORCIA
-      <div class="bar-wrap"><div id="battery-bar"></div></div>
+    <div id="hud-left">
+      <div>
+        BATTERIA TORCIA
+        <div class="bar-wrap"><div id="battery-bar"></div></div>
+      </div>
+      <div id="keys-txt">CHIAVI: 0 / 5</div>
     </div>
-    <div id="keys-txt">CHIAVI: 0 / 5</div>
+    <canvas id="radar" width="96" height="96"></canvas>
   </div>
   <div id="crosshair"></div>
   <div id="joy-zone"><div id="joy-knob"></div></div>
@@ -97,7 +109,6 @@
     function initAudio() {
       if (audioCtx) return;
       audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-      // Drone ambientale cupo
       const osc = audioCtx.createOscillator();
       const gain = audioCtx.createGain();
       osc.type = 'sawtooth';
@@ -166,7 +177,6 @@
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     document.body.appendChild(renderer.domElement);
 
-    // Texture procedurale pavimento/muri
     function makeNoiseTex() {
       const c = document.createElement('canvas');
       c.width = 128; c.height = 128;
@@ -188,7 +198,6 @@
       map: makeNoiseTex(), roughness: 0.9, metalness: 0.1
     });
 
-    // Pavimento e soffitto
     const floor = new THREE.Mesh(new THREE.PlaneGeometry(80, 80), wallMat);
     floor.rotation.x = -Math.PI / 2;
     floor.receiveShadow = true;
@@ -199,19 +208,9 @@
     ceiling.position.y = 3.8;
     scene.add(ceiling);
 
-    // Luce ambientale minima
     scene.add(new THREE.AmbientLight(0x10131a, 0.35));
 
     // --- TORCIA ---
     const torch = new THREE.SpotLight(0xfff4d6, 9, 26, Math.PI / 5.5, 0.55, 1.3);
     torch.castShadow = true;
-    torch.shadow.mapSize.width = 512;
-    torch.shadow.mapSize.height = 512;
-    const torchTarget = new THREE.Object3D();
-    scene.add(torch);
-    scene.add(torchTarget);
-    torch.target = torchTarget;
-
-    // --- LABIRINTO / PILASTRI E MURI ---
-    const colliders = [];
-    const boxGeo = new THREE.BoxGeometry(2.4, 3.8, 2.4);
+    torch.shadow.mapSize.width = 5
