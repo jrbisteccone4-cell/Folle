@@ -110,16 +110,28 @@
     #vignette {
       position: fixed; inset: 0; pointer-events: none; z-index: 5;
       background: radial-gradient(circle, transparent 46%, rgba(0,0,0,0.88) 100%);
-      transition: box-shadow 0.2s;
+      transition: box-shadow 0.15s;
     }
     #grain {
-      position: fixed; inset: 0; pointer-events: none; z-index: 6; opacity: 0.055;
+      position: fixed; inset: 0; pointer-events: none; z-index: 6; opacity: 0.06;
       background-image: radial-gradient(#fff 1px, transparent 0);
       background-size: 3px 3px;
     }
     #scare-flash {
       position: fixed; inset: 0; pointer-events: none; z-index: 25;
-      background: rgba(217, 4, 41, 0); transition: background 0.08s;
+      background: rgba(217, 4, 41, 0);
+    }
+    #scare-bars {
+      position: fixed; inset: 0; pointer-events: none; z-index: 26;
+      opacity: 0;
+      background: repeating-linear-gradient(
+        0deg,
+        rgba(0, 0, 0, 0.65) 0px,
+        rgba(0, 0, 0, 0.65) 2px,
+        rgba(255, 0, 43, 0.12) 3px,
+        transparent 6px
+      );
+      mix-blend-mode: screen;
     }
   </style>
 </head>
@@ -127,6 +139,7 @@
   <div id="vignette"></div>
   <div id="grain"></div>
   <div id="scare-flash"></div>
+  <div id="scare-bars"></div>
 
   <div id="hud">
     <div id="hud-left">
@@ -177,7 +190,6 @@
       try {
         if (!audioCtx) {
           audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-          // Drone ambientale profondo
           const osc = audioCtx.createOscillator();
           const osc2 = audioCtx.createOscillator();
           const gain = audioCtx.createGain();
@@ -257,32 +269,47 @@
     function playJumpscareSound() {
       if (!audioCtx) return;
       const now = audioCtx.currentTime;
-      [135, 285, 640, 1240].forEach((freq, idx) => {
+
+      // Sub-bass punch
+      const sub = audioCtx.createOscillator();
+      const subGain = audioCtx.createGain();
+      sub.type = 'sine';
+      sub.frequency.setValueAtTime(110, now);
+      sub.frequency.exponentialRampToValueAtTime(24, now + 0.55);
+      subGain.gain.setValueAtTime(0.55, now);
+      subGain.gain.exponentialRampToValueAtTime(0.001, now + 0.6);
+      sub.connect(subGain); subGain.connect(audioCtx.destination);
+      sub.start(now); sub.stop(now + 0.6);
+
+      // Cluster dissonante urlante
+      [142, 201, 415, 790, 1480, 2120].forEach((freq, idx) => {
         const osc = audioCtx.createOscillator();
         const gain = audioCtx.createGain();
         osc.type = idx % 2 === 0 ? 'sawtooth' : 'square';
-        osc.frequency.setValueAtTime(freq, now);
-        osc.frequency.exponentialRampToValueAtTime(freq * 2.1, now + 0.14);
-        osc.frequency.exponentialRampToValueAtTime(48, now + 0.9);
-        gain.gain.setValueAtTime(0.24, now);
-        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.9);
-        osc.connect(gain);
-        gain.connect(audioCtx.destination);
-        osc.start(now);
-        osc.stop(now + 0.9);
+        osc.frequency.setValueAtTime(freq, now + 0.04);
+        osc.frequency.exponentialRampToValueAtTime(freq * 2.35, now + 0.18);
+        osc.frequency.exponentialRampToValueAtTime(freq * 0.35, now + 1.05);
+        gain.gain.setValueAtTime(0.24, now + 0.04);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 1.05);
+        osc.connect(gain); gain.connect(audioCtx.destination);
+        osc.start(now + 0.04); osc.stop(now + 1.05);
       });
 
-      const bufferSize = audioCtx.sampleRate * 0.85;
+      // Scarica di rumore filtrato
+      const bufferSize = Math.floor(audioCtx.sampleRate * 1.0);
       const noiseBuffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
       const data = noiseBuffer.getChannelData(0);
       for (let i = 0; i < bufferSize; i++) data[i] = Math.random() * 2 - 1;
       const noise = audioCtx.createBufferSource();
       noise.buffer = noiseBuffer;
+      const hp = audioCtx.createBiquadFilter();
+      hp.type = 'bandpass';
+      hp.frequency.setValueAtTime(1600, now);
+      hp.Q.value = 0.7;
       const nGain = audioCtx.createGain();
-      nGain.gain.setValueAtTime(0.38, now);
-      nGain.gain.exponentialRampToValueAtTime(0.001, now + 0.85);
-      noise.connect(nGain);
-      nGain.connect(audioCtx.destination);
+      nGain.gain.setValueAtTime(0.5, now);
+      nGain.gain.exponentialRampToValueAtTime(0.001, now + 1.0);
+      noise.connect(hp); hp.connect(nGain); nGain.connect(audioCtx.destination);
       noise.start(now);
     }
 
@@ -301,7 +328,6 @@
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     document.body.appendChild(renderer.domElement);
 
-    // Texture procedurali dettagliate (cemento + graffi + bump)
     function makeWallTextures() {
       const c = document.createElement('canvas');
       c.width = 256; c.height = 256;
@@ -309,7 +335,6 @@
       ctx.fillStyle = '#1b1d20';
       ctx.fillRect(0, 0, 256, 256);
 
-      // Macchie di umidità
       for (let i = 0; i < 45; i++) {
         const x = Math.random() * 256;
         const y = Math.random() * 256;
@@ -321,14 +346,12 @@
         ctx.fillRect(0, 0, 256, 256);
       }
 
-      // Grana fine
       for (let i = 0; i < 4500; i++) {
         const v = 16 + Math.random() * 30;
         ctx.fillStyle = `rgb(${v},${v + 1},${v + 3})`;
         ctx.fillRect(Math.random() * 256, Math.random() * 256, 2, 2);
       }
 
-      // Linee architettoniche / fughe
       ctx.strokeStyle = 'rgba(8, 9, 10, 0.65)';
       ctx.lineWidth = 2;
       ctx.strokeRect(1, 1, 254, 254);
@@ -511,161 +534,194 @@
       batteries.push({ mesh: group, collected: false });
     });
 
-    // =========================================================================
-    // --- COSTRUZIONE DEL MOSTRO 3D ARTICOLATO ---
-    // =========================================================================
+    // --- MOSTRO 3D GROTTESCO E ARTICOLATO ---
     const entityGroup = new THREE.Group();
 
     const skinMat = new THREE.MeshStandardMaterial({
-      color: 0x161418,
+      color: 0x131015,
       bumpMap: wallTex,
-      bumpScale: 0.035,
-      roughness: 0.72,
-      metalness: 0.25
+      bumpScale: 0.05,
+      roughness: 0.62,
+      metalness: 0.32
     });
 
     const boneMat = new THREE.MeshStandardMaterial({
-      color: 0x3b3538,
-      roughness: 0.55,
-      metalness: 0.2
+      color: 0x6e5f63,
+      roughness: 0.45,
+      metalness: 0.25
+    });
+
+    const goreMat = new THREE.MeshStandardMaterial({
+      color: 0x45030d,
+      emissive: 0x7a0014,
+      emissiveIntensity: 0.65,
+      roughness: 0.25
     });
 
     const clawMat = new THREE.MeshStandardMaterial({
-      color: 0x1a0508,
-      emissive: 0x330008,
-      emissiveIntensity: 0.4,
-      roughness: 0.3,
-      metalness: 0.7
+      color: 0x1c0307,
+      emissive: 0x5c0010,
+      emissiveIntensity: 0.55,
+      roughness: 0.2,
+      metalness: 0.8
     });
 
-    // 1. Parte inferiore / veste lacera conica + nebbia oscura ai piedi
     const lowerBody = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.24, 0.56, 1.25, 14, 1, true),
-      new THREE.MeshStandardMaterial({ color: 0x09080b, roughness: 0.95, side: THREE.DoubleSide })
+      new THREE.CylinderGeometry(0.24, 0.62, 1.25, 14, 1, true),
+      new THREE.MeshStandardMaterial({ color: 0x070609, roughness: 0.95, side: THREE.DoubleSide })
     );
     lowerBody.position.y = 0.65;
     entityGroup.add(lowerBody);
 
-    // 2. Torso superiore snello e scolpito
     const upperBodyGroup = new THREE.Group();
     upperBodyGroup.position.y = 1.25;
 
     const torso = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.34, 0.22, 0.92, 12),
+      new THREE.CylinderGeometry(0.36, 0.22, 0.94, 12),
       skinMat
     );
     torso.position.y = 0.45;
-    torso.scale.set(1.15, 1, 0.72);
-    torso.rotation.x = 0.14; // Leggermente ingobbito in avanti
+    torso.scale.set(1.2, 1, 0.76);
+    torso.rotation.x = 0.22;
     upperBodyGroup.add(torso);
 
-    // Gabbia toracica / costole sporgenti
-    for (let i = 0; i < 4; i++) {
+    // Squarcio toracico luminoso
+    const chestGlow = new THREE.Mesh(
+      new THREE.BoxGeometry(0.16, 0.42, 0.08),
+      goreMat
+    );
+    chestGlow.position.set(0, 0.48, 0.22);
+    chestGlow.rotation.x = 0.22;
+    upperBodyGroup.add(chestGlow);
+
+    for (let i = 0; i < 5; i++) {
       const rib = new THREE.Mesh(
-        new THREE.TorusGeometry(0.26 - i * 0.02, 0.022, 6, 14, Math.PI * 1.25),
+        new THREE.TorusGeometry(0.28 - i * 0.02, 0.026, 6, 14, Math.PI * 1.3),
         boneMat
       );
-      rib.position.set(0, 0.66 - i * 0.12, 0.08);
-      rib.rotation.x = Math.PI / 2 + 0.15;
-      rib.rotation.z = -Math.PI * 0.125;
+      rib.position.set(0, 0.7 - i * 0.11, 0.1);
+      rib.rotation.x = Math.PI / 2 + 0.2;
+      rib.rotation.z = -Math.PI * 0.15;
       upperBodyGroup.add(rib);
     }
 
-    // Vertebre spinose sulla schiena
-    for (let i = 0; i < 5; i++) {
-      const spine = new THREE.Mesh(new THREE.ConeGeometry(0.035, 0.16, 5), boneMat);
-      spine.position.set(0, 0.78 - i * 0.14, -0.18);
-      spine.rotation.x = -Math.PI * 0.65;
+    for (let i = 0; i < 6; i++) {
+      const spine = new THREE.Mesh(new THREE.ConeGeometry(0.042, 0.22, 5), boneMat);
+      spine.position.set(0, 0.84 - i * 0.13, -0.2);
+      spine.rotation.x = -Math.PI * 0.68;
       upperBodyGroup.add(spine);
     }
 
-    // 3. Testa 3D dettagliata (cranio, orbite, occhi luminosi, mandibola e zanne)
     const headGroup = new THREE.Group();
-    headGroup.position.set(0, 1.02, 0.12);
+    headGroup.position.set(0, 1.04, 0.16);
 
-    const cranium = new THREE.Mesh(new THREE.SphereGeometry(0.23, 14, 14), skinMat);
-    cranium.scale.set(0.86, 1.18, 0.98);
+    const cranium = new THREE.Mesh(new THREE.SphereGeometry(0.25, 14, 14), skinMat);
+    cranium.scale.set(0.88, 1.24, 1.04);
     headGroup.add(cranium);
 
-    // Mascella inferiore allungata
-    const jaw = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.22, 0.24), skinMat);
-    jaw.position.set(0, -0.16, 0.04);
-    jaw.rotation.x = 0.18;
+    // Creste/corna ossee deformate
+    const hornL = new THREE.Mesh(new THREE.ConeGeometry(0.045, 0.28, 6), boneMat);
+    hornL.position.set(-0.18, 0.18, -0.02);
+    hornL.rotation.set(0.4, 0, 0.65);
+    const hornR = new THREE.Mesh(new THREE.ConeGeometry(0.045, 0.28, 6), boneMat);
+    hornR.position.set(0.18, 0.18, -0.02);
+    hornR.rotation.set(0.4, 0, -0.65);
+    headGroup.add(hornL, hornR);
+
+    // Sopracciglia aggrottate
+    const browL = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.035, 0.08), skinMat);
+    browL.position.set(-0.09, 0.1, 0.21);
+    browL.rotation.z = -0.35;
+    const browR = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.035, 0.08), skinMat);
+    browR.position.set(0.09, 0.1, 0.21);
+    browR.rotation.z = 0.35;
+    headGroup.add(browL, browR);
+
+    // Scie scure sotto gli occhi
+    const streakGeo = new THREE.BoxGeometry(0.03, 0.16, 0.02);
+    const streakL = new THREE.Mesh(streakGeo, goreMat);
+    streakL.position.set(-0.09, -0.05, 0.22);
+    const streakR = new THREE.Mesh(streakGeo, goreMat);
+    streakR.position.set(0.09, -0.05, 0.22);
+    headGroup.add(streakL, streakR);
+
+    const jaw = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.24, 0.26), skinMat);
+    jaw.position.set(0, -0.17, 0.04);
+    jaw.rotation.x = 0.22;
     headGroup.add(jaw);
 
-    // Cavità bocca nera
     const mouthCavity = new THREE.Mesh(
-      new THREE.BoxGeometry(0.16, 0.2, 0.12),
-      new THREE.MeshBasicMaterial({ color: 0x020001 })
+      new THREE.BoxGeometry(0.19, 0.25, 0.14),
+      new THREE.MeshBasicMaterial({ color: 0x160004 })
     );
-    mouthCavity.position.set(0, -0.13, 0.13);
+    mouthCavity.position.set(0, -0.14, 0.14);
     headGroup.add(mouthCavity);
 
-    // Zanne / Denti aguzzi
-    const toothGeo = new THREE.ConeGeometry(0.016, 0.065, 5);
-    [-0.055, -0.02, 0.02, 0.055].forEach(tx => {
+    const toothGeo = new THREE.ConeGeometry(0.019, 0.095, 5);
+    [-0.072, -0.036, 0, 0.036, 0.072].forEach((tx, idx) => {
+      const len = idx === 2 ? 1.35 : 1.0;
       const topTooth = new THREE.Mesh(toothGeo, boneMat);
-      topTooth.position.set(tx, -0.055, 0.17);
+      topTooth.scale.y = len;
+      topTooth.position.set(tx, -0.045, 0.18);
       topTooth.rotation.x = Math.PI;
       headGroup.add(topTooth);
 
-      const botTooth = new THREE.Mesh(toothGeo, boneMat);
-      botTooth.position.set(tx * 0.85, -0.21, 0.16);
-      headGroup.add(botTooth);
+      if (idx % 2 === 0) {
+        const botTooth = new THREE.Mesh(toothGeo, boneMat);
+        botTooth.position.set(tx * 0.85, -0.24, 0.17);
+        headGroup.add(botTooth);
+      }
     });
 
-    // Occhi 3D incavati con pupilla incandescente
-    const eyeSocketMat = new THREE.MeshBasicMaterial({ color: 0x030000 });
-    const eyeIrisMat = new THREE.MeshBasicMaterial({ color: 0xff002b });
+    const eyeSocketMat = new THREE.MeshBasicMaterial({ color: 0x020000 });
+    const eyeIrisMat = new THREE.MeshBasicMaterial({ color: 0xff0033 });
 
     const leftEyeGroup = new THREE.Group();
-    leftEyeGroup.position.set(-0.085, 0.03, 0.18);
-    const socketL = new THREE.Mesh(new THREE.SphereGeometry(0.052, 8, 8), eyeSocketMat);
-    const irisL = new THREE.Mesh(new THREE.SphereGeometry(0.032, 8, 8), eyeIrisMat);
-    irisL.position.z = 0.028;
+    leftEyeGroup.position.set(-0.092, 0.035, 0.19);
+    const socketL = new THREE.Mesh(new THREE.SphereGeometry(0.064, 8, 8), eyeSocketMat);
+    const irisL = new THREE.Mesh(new THREE.SphereGeometry(0.04, 8, 8), eyeIrisMat);
+    irisL.position.z = 0.034;
     leftEyeGroup.add(socketL, irisL);
 
     const rightEyeGroup = new THREE.Group();
-    rightEyeGroup.position.set(0.085, 0.03, 0.18);
-    const socketR = new THREE.Mesh(new THREE.SphereGeometry(0.052, 8, 8), eyeSocketMat);
-    const irisR = new THREE.Mesh(new THREE.SphereGeometry(0.032, 8, 8), eyeIrisMat);
-    irisR.position.z = 0.028;
+    rightEyeGroup.position.set(0.092, 0.035, 0.19);
+    const socketR = new THREE.Mesh(new THREE.SphereGeometry(0.064, 8, 8), eyeSocketMat);
+    const irisR = new THREE.Mesh(new THREE.SphereGeometry(0.04, 8, 8), eyeIrisMat);
+    irisR.position.z = 0.034;
     rightEyeGroup.add(socketR, irisR);
 
     headGroup.add(leftEyeGroup, rightEyeGroup);
     upperBodyGroup.add(headGroup);
 
-    // 4. Braccia lunghe e artigliate (sinistro e destro)
     function createArm(side) {
       const armPivot = new THREE.Group();
-      armPivot.position.set(side * 0.39, 0.78, 0.04);
+      armPivot.position.set(side * 0.42, 0.8, 0.05);
 
-      const shoulder = new THREE.Mesh(new THREE.SphereGeometry(0.095, 8, 8), skinMat);
+      const shoulder = new THREE.Mesh(new THREE.SphereGeometry(0.11, 8, 8), skinMat);
       armPivot.add(shoulder);
 
-      const upperArm = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.05, 0.65, 8), skinMat);
-      upperArm.position.set(side * 0.05, -0.32, 0.06);
+      const upperArm = new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.05, 0.68, 8), skinMat);
+      upperArm.position.set(side * 0.05, -0.34, 0.06);
       upperArm.rotation.z = side * -0.12;
-      upperArm.rotation.x = -0.25;
+      upperArm.rotation.x = -0.28;
       armPivot.add(upperArm);
 
       const forearmGroup = new THREE.Group();
-      forearmGroup.position.set(side * 0.09, -0.62, 0.14);
-      forearmGroup.rotation.x = -0.45; // Avambraccio proteso in avanti
+      forearmGroup.position.set(side * 0.09, -0.65, 0.14);
+      forearmGroup.rotation.x = -0.5;
 
-      const forearm = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.038, 0.68, 8), skinMat);
-      forearm.position.y = -0.32;
+      const forearm = new THREE.Mesh(new THREE.CylinderGeometry(0.054, 0.036, 0.72, 8), skinMat);
+      forearm.position.y = -0.34;
       forearmGroup.add(forearm);
 
-      // Mano + 4 artigli ricurvi
-      const hand = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.12, 0.05), skinMat);
-      hand.position.y = -0.68;
+      const hand = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.13, 0.05), skinMat);
+      hand.position.y = -0.72;
       forearmGroup.add(hand);
 
       for (let c = -1.5; c <= 1.5; c += 1) {
-        const claw = new THREE.Mesh(new THREE.ConeGeometry(0.014, 0.24, 5), clawMat);
-        claw.position.set(c * 0.022, -0.82, 0.03);
-        claw.rotation.x = Math.PI + 0.35;
+        const claw = new THREE.Mesh(new THREE.ConeGeometry(0.016, 0.34, 5), clawMat);
+        claw.position.set(c * 0.025, -0.92, 0.04);
+        claw.rotation.x = Math.PI + 0.42;
         forearmGroup.add(claw);
       }
 
@@ -677,18 +733,16 @@
     const rightArm = createArm(1);
     upperBodyGroup.add(leftArm.pivot, rightArm.pivot);
 
-    // Luce rossa ambientale sottile dell'entità + luce intensa per jumpscare
-    const entityAuraLight = new THREE.PointLight(0xff002b, 1.3, 4.8);
-    entityAuraLight.position.set(0, 2.1, 0.55);
+    const entityAuraLight = new THREE.PointLight(0xff002b, 1.7, 5.5);
+    entityAuraLight.position.set(0, 2.0, 0.6);
 
-    const scareLight = new THREE.PointLight(0xff1e42, 0, 6);
-    scareLight.position.set(0, 2.15, 0.85);
+    const scareLight = new THREE.PointLight(0xff1e42, 0, 7);
+    scareLight.position.set(0, 2.15, 0.95);
 
     entityGroup.add(upperBodyGroup, entityAuraLight, scareLight);
     entityGroup.position.set(25, 0, -25);
     scene.add(entityGroup);
 
-    // Polvere sospesa
     const dustCount = 420;
     const dustGeo = new THREE.BufferGeometry();
     const dustPos = new Float32Array(dustCount * 3);
@@ -752,7 +806,6 @@
         return { px, py };
       }
 
-      // Portale centrale quando attivo
       if (portalGroup.visible) {
         const pp = worldToRadar(0, 0);
         radarCtx.strokeStyle = '#00f5d4';
@@ -762,7 +815,6 @@
         radarCtx.stroke();
       }
 
-      // Pile sul radar
       batteries.forEach(b => {
         if (b.collected) return;
         const p = worldToRadar(b.mesh.position.x, b.mesh.position.z);
@@ -770,7 +822,6 @@
         radarCtx.fillRect(p.px - 1.8, p.py - 1.8, 3.6, 3.6);
       });
 
-      // Chiavi sul radar
       keys.forEach(k => {
         if (k.collected) return;
         const p = worldToRadar(k.mesh.position.x, k.mesh.position.z);
@@ -780,7 +831,6 @@
         radarCtx.fill();
       });
 
-      // Entità sul radar
       const ep = worldToRadar(entityGroup.position.x, entityGroup.position.z);
       const pulse = 0.55 + 0.45 * Math.sin(performance.now() * 0.012);
       radarCtx.fillStyle = distToEntity < 18 ? `rgba(255, 0, 43, ${0.4 + 0.6 * pulse})` : 'rgba(255, 0, 43, 0.35)';
@@ -788,7 +838,6 @@
       radarCtx.arc(ep.px, ep.py, distToEntity < 14 ? 4.4 : 3.2, 0, Math.PI * 2);
       radarCtx.fill();
 
-      // Giocatore al centro
       radarCtx.fillStyle = '#ffffff';
       radarCtx.beginPath();
       radarCtx.arc(cx, cy, 3.2, 0, Math.PI * 2);
@@ -799,6 +848,7 @@
     let playing = false;
     let jumpscareActive = false;
     let jumpscareTimer = 0;
+    const jumpscareDuration = 1.25;
 
     let battery = 100;
     let stamina = 100;
@@ -826,6 +876,7 @@
     const btnSprint = document.getElementById('btn-sprint');
     const btnTorch = document.getElementById('btn-torch');
     const scareFlash = document.getElementById('scare-flash');
+    const scareBars = document.getElementById('scare-bars');
     const vignette = document.getElementById('vignette');
 
     btnTorch.addEventListener('touchstart', (e) => {
@@ -850,372 +901,4 @@
       btnSprint.classList.remove('active');
     }, { passive: false });
 
-    btnSprint.addEventListener('touchcancel', () => {
-      isSprinting = false;
-      btnSprint.classList.remove('active');
-    });
-
-    window.addEventListener('touchstart', (e) => {
-      if (!playing || jumpscareActive) return;
-      for (const t of e.changedTouches) {
-        const rect = joyZone.getBoundingClientRect();
-        if (t.clientX >= rect.left - 20 && t.clientX <= rect.right + 20 &&
-            t.clientY >= rect.top - 20 && t.clientY <= rect.bottom + 20 && joyTouchId === null) {
-          joyTouchId = t.identifier;
-        } else if (t.clientX > window.innerWidth * 0.35 && t.clientX < window.innerWidth - 95 && lookTouchId === null) {
-          lookTouchId = t.identifier;
-          lastLook = { x: t.clientX, y: t.clientY };
-        }
-      }
-    }, { passive: true });
-
-    window.addEventListener('touchmove', (e) => {
-      if (!playing || jumpscareActive) return;
-      for (const t of e.changedTouches) {
-        if (t.identifier === joyTouchId) {
-          const rect = joyZone.getBoundingClientRect();
-          const cx = rect.left + rect.width / 2;
-          const cy = rect.top + rect.height / 2;
-          let dx = t.clientX - cx;
-          let dy = t.clientY - cy;
-          const maxR = 40;
-          const dist = Math.hypot(dx, dy);
-          if (dist > maxR) { dx = (dx / dist) * maxR; dy = (dy / dist) * maxR; }
-          joyKnob.style.transform = `translate(${dx}px, ${dy}px)`;
-          joyVec.x = dx / maxR;
-          joyVec.y = dy / maxR;
-        } else if (t.identifier === lookTouchId) {
-          const dx = t.clientX - lastLook.x;
-          const dy = t.clientY - lastLook.y;
-          yaw -= dx * 0.0055;
-          pitch = Math.max(-1.1, Math.min(1.1, pitch - dy * 0.0045));
-          lastLook = { x: t.clientX, y: t.clientY };
-        }
-      }
-    }, { passive: true });
-
-    window.addEventListener('touchend', (e) => {
-      for (const t of e.changedTouches) {
-        if (t.identifier === joyTouchId) {
-          joyTouchId = null;
-          joyVec = { x: 0, y: 0 };
-          joyKnob.style.transform = 'translate(0px, 0px)';
-        } else if (t.identifier === lookTouchId) {
-          lookTouchId = null;
-        }
-      }
-    });
-
-    function triggerJumpscare() {
-      if (jumpscareActive) return;
-      jumpscareActive = true;
-      jumpscareTimer = 1.0;
-      isSprinting = false;
-      btnSprint.classList.remove('active');
-      scareLight.intensity = 18;
-      irisL.scale.set(1.5, 1.5, 1.5);
-      irisR.scale.set(1.5, 1.5, 1.5);
-      scareFlash.style.background = 'rgba(217, 4, 41, 0.5)';
-      setTimeout(() => { scareFlash.style.background = 'rgba(217, 4, 41, 0.14)'; }, 130);
-      playJumpscareSound();
-    }
-
-    function endGame(title, msg, color = '#d90429') {
-      playing = false;
-      jumpscareActive = false;
-      scareLight.intensity = 0;
-      irisL.scale.set(1, 1, 1);
-      irisR.scale.set(1, 1, 1);
-      scareFlash.style.background = 'rgba(217, 4, 41, 0)';
-      vignette.style.boxShadow = 'none';
-      objBanner.style.opacity = '0';
-      joyTouchId = null;
-      lookTouchId = null;
-      isSprinting = false;
-      btnSprint.classList.remove('active');
-      joyVec = { x: 0, y: 0 };
-      joyKnob.style.transform = 'translate(0px, 0px)';
-      overlay.style.display = 'flex';
-      overlay.querySelector('h1').textContent = title;
-      overlay.querySelector('h1').style.color = color;
-      overlay.querySelector('p').textContent = msg;
-      startBtn.textContent = 'RIPROVA';
-    }
-
-    function startGame(e) {
-      if (e) e.preventDefault();
-      initAudio();
-      camera.position.set(0, 1.65, 2.5);
-      yaw = 0; pitch = 0;
-      battery = 100;
-      stamina = 100;
-      exhausted = false;
-      torchOn = true;
-      torch.visible = true;
-      btnTorch.classList.remove('off');
-      keysFound = 0;
-      keysTxt.textContent = 'FRAMMENTI: 0 / 5';
-      objBanner.style.opacity = '0';
-      portalGroup.visible = false;
-      keys.forEach(k => { k.collected = false; k.mesh.visible = true; });
-      batteries.forEach(b => { b.collected = false; b.mesh.visible = true; });
-      entityGroup.position.set(25, 0, -25);
-      scareLight.intensity = 0;
-      irisL.scale.set(1, 1, 1);
-      irisR.scale.set(1, 1, 1);
-      scareFlash.style.background = 'rgba(217, 4, 41, 0)';
-      overlay.style.display = 'none';
-      jumpscareActive = false;
-      playing = true;
-    }
-
-    startBtn.addEventListener('touchstart', startGame, { passive: false });
-    startBtn.addEventListener('click', startGame);
-
-    function canMoveTo(x, z, radius) {
-      for (const c of colliders) {
-        if (Math.hypot(x - c.x, z - c.z) < (c.r - 0.1 + radius)) {
-          return false;
-        }
-      }
-      return true;
-    }
-
-    // --- LOOP PRINCIPALE ---
-    const clock = new THREE.Clock();
-    function animate() {
-      requestAnimationFrame(animate);
-      const dt = Math.min(clock.getDelta(), 0.1);
-      const elapsed = clock.elapsedTime;
-
-      // Sfarfallio luci d'emergenza
-      emergencyLights.forEach(el => {
-        const flicker = Math.sin(elapsed * 9 + el.phase) * Math.cos(elapsed * 23);
-        el.light.intensity = flicker > 0.85 ? 0.2 : el.base;
-      });
-
-      // Animazione portale se attivo
-      if (portalGroup.visible) {
-        portalRing.rotation.z += dt * 2.5;
-        portalCore.scale.setScalar(0.95 + Math.sin(elapsed * 6) * 0.06);
-      }
-
-      let distToPlayer = Math.hypot(
-        camera.position.x - entityGroup.position.x,
-        camera.position.z - entityGroup.position.z
-      );
-
-      if (playing && jumpscareActive) {
-        jumpscareTimer -= dt;
-        const forward = new THREE.Vector3(-Math.sin(yaw), 0, -Math.cos(yaw));
-        entityGroup.position.set(
-          camera.position.x + forward.x * 1.12,
-          0,
-          camera.position.z + forward.z * 1.12
-        );
-        entityGroup.lookAt(camera.position.x, 0, camera.position.z);
-
-        // Animazione aggressiva degli artigli e della testa durante il jumpscare
-        leftArm.pivot.rotation.x = -1.1 + Math.sin(elapsed * 45) * 0.25;
-        rightArm.pivot.rotation.x = -1.1 - Math.sin(elapsed * 45) * 0.25;
-        headGroup.rotation.z = Math.sin(elapsed * 55) * 0.25;
-        jaw.rotation.x = 0.45;
-
-        camera.rotation.order = 'YXZ';
-        camera.rotation.y = yaw + (Math.random() - 0.5) * 0.24;
-        camera.rotation.x = 0.14 + (Math.random() - 0.5) * 0.24;
-        camera.position.y = 1.78 + (Math.random() - 0.5) * 0.15;
-
-        torch.position.copy(camera.position);
-        torchTarget.position.set(entityGroup.position.x, 2.15, entityGroup.position.z);
-
-        if (jumpscareTimer <= 0) {
-          endGame('TI HA PRESO', 'Non dovevi restare così a lungo con la luce accesa.');
-        }
-      } else if (playing) {
-        camera.rotation.order = 'YXZ';
-        camera.rotation.y = yaw;
-        camera.rotation.x = pitch;
-
-        const isMoving = Math.hypot(joyVec.x, joyVec.y) > 0.1;
-        const canSprint = isSprinting && isMoving && !exhausted && stamina > 0;
-
-        if (canSprint) {
-          stamina = Math.max(0, stamina - dt * 34);
-          if (stamina === 0) exhausted = true;
-        } else {
-          stamina = Math.min(100, stamina + dt * 18);
-          if (stamina >= 30) exhausted = false;
-        }
-        staminaBar.style.width = stamina + '%';
-        staminaBar.style.background = exhausted ? '#f77f00' : '#00b4d8';
-
-        const moveSpeed = (canSprint ? 6.6 : 4.1) * dt;
-        const forward = new THREE.Vector3(-Math.sin(yaw), 0, -Math.cos(yaw));
-        const right = new THREE.Vector3(Math.cos(yaw), 0, -Math.sin(yaw));
-        const move = new THREE.Vector3()
-          .addScaledVector(forward, -joyVec.y * moveSpeed)
-          .addScaledVector(right, joyVec.x * moveSpeed);
-
-        const nextX = camera.position.x + move.x;
-        const nextZ = camera.position.z + move.z;
-        let hitX = false, hitZ = false;
-        for (const c of colliders) {
-          if (Math.hypot(nextX - c.x, camera.position.z - c.z) < c.r) hitX = true;
-          if (Math.hypot(camera.position.x - c.x, nextZ - c.z) < c.r) hitZ = true;
-        }
-        if (!hitX) camera.position.x = nextX;
-        if (!hitZ) camera.position.z = nextZ;
-
-        if (isMoving) {
-          const bobFreq = canSprint ? 16 : 11;
-          const bobAmp = canSprint ? 0.065 : 0.04;
-          camera.position.y = 1.65 + Math.sin(elapsed * bobFreq) * bobAmp;
-        } else {
-          camera.position.y = 1.65;
-        }
-
-        // Torcia
-        torch.position.copy(camera.position);
-        const lookDir = new THREE.Vector3(0, 0, -1).applyEuler(camera.rotation);
-        torchTarget.position.copy(camera.position).add(lookDir);
-
-        if (torchOn) {
-          battery = Math.max(0, battery - dt * 1.65);
-          if (battery < 25 && Math.random() < 0.12) {
-            torch.intensity = Math.random() * 6.5;
-          } else {
-            torch.intensity = 10.5;
-          }
-          if (battery <= 0) {
-            torchOn = false;
-            torch.visible = false;
-            btnTorch.classList.add('off');
-          }
-        }
-        batteryBar.style.width = battery + '%';
-        batteryBar.style.background = battery > 30 ? '#9ef01a' : '#d90429';
-
-        // Raccolta frammenti
-        keys.forEach(k => {
-          if (!k.collected) {
-            k.inner.rotation.y += dt * 2.2;
-            k.inner.rotation.x += dt * 1.1;
-            k.halo.rotation.z -= dt * 1.8;
-            if (Math.hypot(camera.position.x - k.mesh.position.x, camera.position.z - k.mesh.position.z) < 1.45) {
-              k.collected = true;
-              k.mesh.visible = false;
-              keysFound++;
-              keysTxt.textContent = `FRAMMENTI: ${keysFound} / 5`;
-              playPickup(520, 1040);
-              if (keysFound >= 5) {
-                portalGroup.visible = true;
-                objBanner.style.opacity = '1';
-                keysTxt.textContent = 'CORRI AL PORTALE (CENTRO)';
-              }
-            }
-          }
-        });
-
-        // Controllo vittoria al portale centrale
-        if (portalGroup.visible && Math.hypot(camera.position.x, camera.position.z) < 1.55) {
-          endGame('SEI SOPRAVVISSUTO', 'Hai attraversato il portale e lasciato l’oscurità alle spalle.', '#00f5d4');
-        }
-
-        // Raccolta pile
-        batteries.forEach(b => {
-          if (!b.collected) {
-            b.mesh.rotation.y += dt * 2.5;
-            if (Math.hypot(camera.position.x - b.mesh.position.x, camera.position.z - b.mesh.position.z) < 1.35) {
-              b.collected = true;
-              b.mesh.visible = false;
-              battery = Math.min(100, battery + 45);
-              playPickup(380, 760);
-            }
-          }
-        });
-
-        // --- MOVIMENTO & ANIMAZIONE PROCEDURALE DEL MOSTRO 3D ---
-        distToPlayer = Math.hypot(camera.position.x - entityGroup.position.x, camera.position.z - entityGroup.position.z);
-        const hunting = torchOn || distToPlayer < 11;
-        const entitySpeed = (hunting ? 2.6 : 1.3) * (canSprint ? 1.15 : 1.0);
-
-        const dirToPlayer = new THREE.Vector3(
-          camera.position.x - entityGroup.position.x,
-          0,
-          camera.position.z - entityGroup.position.z
-        ).normalize();
-
-        const stepX = dirToPlayer.x * entitySpeed * dt;
-        const stepZ = dirToPlayer.z * entitySpeed * dt;
-        const eRad = 0.48;
-
-        const movedX = canMoveTo(entityGroup.position.x + stepX, entityGroup.position.z, eRad);
-        const movedZ = canMoveTo(entityGroup.position.x, entityGroup.position.z + stepZ, eRad);
-
-        if (movedX) entityGroup.position.x += stepX;
-        if (movedZ) entityGroup.position.z += stepZ;
-
-        if (!movedX && !movedZ) {
-          const sideX = -dirToPlayer.z * entitySpeed * dt;
-          const sideZ = dirToPlayer.x * entitySpeed * dt;
-          if (canMoveTo(entityGroup.position.x + sideX, entityGroup.position.z + sideZ, eRad)) {
-            entityGroup.position.x += sideX;
-            entityGroup.position.z += sideZ;
-          } else if (canMoveTo(entityGroup.position.x - sideX, entityGroup.position.z - sideZ, eRad)) {
-            entityGroup.position.x -= sideX;
-            entityGroup.position.z -= sideZ;
-          }
-        }
-
-        entityGroup.lookAt(camera.position.x, 0, camera.position.z);
-
-        // Animazione camminata inquietante del mostro
-        const walkRate = hunting ? 11 : 6;
-        upperBodyGroup.position.y = 1.25 + Math.abs(Math.sin(elapsed * walkRate)) * 0.06;
-        upperBodyGroup.rotation.z = Math.sin(elapsed * walkRate * 0.5) * 0.08;
-        headGroup.rotation.z = Math.sin(elapsed * 3.2) * 0.16; // Testa leggermente storta
-        jaw.rotation.x = hunting ? 0.34 : 0.16;
-
-        const reach = hunting ? -0.65 : -0.15;
-        leftArm.pivot.rotation.x = reach + Math.sin(elapsed * walkRate) * 0.25;
-        rightArm.pivot.rotation.x = reach - Math.sin(elapsed * walkRate) * 0.25;
-
-        // Passi sonori del mostro + battito cardiaco + tensione visiva
-        if (distToPlayer < 18) {
-          const proximity = (18 - distToPlayer) / 18;
-          vignette.style.boxShadow = `inset 0 0 ${40 + proximity * 90}px rgba(180, 0, 25, ${proximity * 0.55})`;
-
-          monsterStepTimer += dt * (hunting ? 2.4 : 1.3);
-          if (monsterStepTimer > 1.0) {
-            monsterStepTimer = 0;
-            playMonsterStep(proximity * 0.28);
-          }
-
-          beatTimer += dt * (1 + proximity * 3.2);
-          if (beatTimer > 0.9) {
-            beatTimer = 0;
-            playHeartbeat(proximity * 0.42);
-          }
-        } else {
-          vignette.style.boxShadow = 'none';
-        }
-
-        if (distToPlayer < 1.15) {
-          triggerJumpscare();
-        }
-      }
-
-      drawRadar(distToPlayer);
-      renderer.render(scene, camera);
-    }
-    animate();
-
-    window.addEventListener('resize', () => {
-      camera.aspect = window.innerWidth / window.innerHeight;
-      camera.updateProjectionMatrix();
-      renderer.setSize(window.innerWidth, window.innerHeight);
-    });
-  </script>
-</body>
-</html>
+    btnSprint.addEventListener
