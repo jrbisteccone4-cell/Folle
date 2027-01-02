@@ -230,13 +230,15 @@
   <script type="importmap">
     {
       "imports": {
-        "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"
+        "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
       }
     }
   </script>
 
   <script type="module">
     import * as THREE from 'three';
+    import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
     window.addEventListener('error', (ev) => {
       const p = document.querySelector('#overlay p');
@@ -439,7 +441,6 @@
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     document.body.appendChild(renderer.domElement);
 
-    // Rumore deterministico per scolpire anatomia organica realistica
     function hash3(x, y, z) {
       const n = Math.sin(x * 127.1 + y * 311.7 + z * 74.7) * 43758.5453123;
       return n - Math.floor(n);
@@ -465,7 +466,6 @@
       const ctx = c.getContext('2d');
       ctx.fillStyle = '#2d2324'; ctx.fillRect(0, 0, 256, 256);
 
-      // Macchie necrotiche e lividi
       for (let i = 0; i < 65; i++) {
         const x = Math.random() * 256, y = Math.random() * 256, r = 8 + Math.random() * 34;
         const g = ctx.createRadialGradient(x, y, 1, x, y, r);
@@ -474,7 +474,6 @@
         g.addColorStop(1, 'rgba(0,0,0,0)');
         ctx.fillStyle = g; ctx.fillRect(0, 0, 256, 256);
       }
-      // Vene e tendini sottocutanei
       ctx.lineCap = 'round';
       for (let v = 0; v < 28; v++) {
         let x = Math.random() * 256, y = Math.random() * 256;
@@ -487,7 +486,6 @@
         }
         ctx.stroke();
       }
-      // Pori e micro-rilievi
       for (let i = 0; i < 5500; i++) {
         const x = Math.random() * 256, y = Math.random() * 256;
         ctx.fillStyle = Math.random() > 0.5 ? 'rgba(255,220,220,0.05)' : 'rgba(0,0,0,0.22)';
@@ -653,7 +651,7 @@
       batteries.push({ mesh: group, collected: false });
     });
 
-    // --- MOSTRO ORGANICO REALISTICO (PBR + GEOMETRIA SCOLPITA) ---
+    // --- MOSTRO: GLB ESTERNO + FALLBACK ORGANICO ---
     const entityGroup = new THREE.Group();
     const fleshMat = new THREE.MeshStandardMaterial({
       map: fleshTex, bumpMap: fleshTex, bumpScale: 0.085,
@@ -668,7 +666,6 @@
       roughness: 0.42, metalness: 0.06
     });
 
-    // Gambe articolate allungate con ginocchia pronunciate
     function createLeg(side) {
       const legPivot = new THREE.Group();
       legPivot.position.set(side * 0.24, 1.12, 0);
@@ -687,9 +684,7 @@
       return legPivot;
     }
     const leftLeg = createLeg(-1), rightLeg = createLeg(1);
-    entityGroup.add(leftLeg, rightLeg);
 
-    // Tronco curvo e scapole sporgenti
     const upperBodyGroup = new THREE.Group();
     upperBodyGroup.position.set(0, 1.12, 0);
 
@@ -701,14 +696,12 @@
     ribcage.scale.set(1.26, 1.18, 0.88); ribcage.position.set(0, 0.58, 0.09); ribcage.rotation.x = 0.28; ribcage.castShadow = true;
     upperBodyGroup.add(ribcage);
 
-    // Colonna vertebrale esposta sul dorso
     for (let s = 0; s < 7; s++) {
       const vert = new THREE.Mesh(displaceOrganicGeometry(new THREE.SphereGeometry(0.068, 10, 10), 0.014, 6), ivoryBoneMat);
       vert.position.set(0, 0.16 + s * 0.13, -0.18 - Math.sin(s * 0.4) * 0.06);
       upperBodyGroup.add(vert);
     }
 
-    // Testa anatomica deformata con mascella cadente e occhi dilatati
     const headGroup = new THREE.Group();
     headGroup.position.set(0, 1.08, 0.22);
 
@@ -733,7 +726,6 @@
     });
     headGroup.add(jawGroup);
 
-    // Occhi realistici con sclera scura e iride/pupilla cataratta-rossa
     const scleraMat = new THREE.MeshStandardMaterial({ color: 0x1a090c, roughness: 0.15 });
     const pupilMat = new THREE.MeshBasicMaterial({ color: 0xff1e38 });
     function createEye(side) {
@@ -749,7 +741,6 @@
     headGroup.add(eyeL.group, eyeR.group);
     upperBodyGroup.add(headGroup);
 
-    // Braccia lunghe, nodose e dita artigliate
     function createArm(side) {
       const pivot = new THREE.Group();
       pivot.position.set(side * 0.44, 0.88, 0.08);
@@ -776,10 +767,58 @@
     const leftArm = createArm(-1), rightArm = createArm(1);
     upperBodyGroup.add(leftArm.pivot, rightArm.pivot);
 
+    const fallbackMonsterGroup = new THREE.Group();
+    fallbackMonsterGroup.add(leftLeg, rightLeg, upperBodyGroup);
+
     const entityAuraLight = new THREE.PointLight(0xff002b, 1.4, 5.0); entityAuraLight.position.set(0, 1.9, 0.6);
     const scareLight = new THREE.PointLight(0xff1e42, 0, 7); scareLight.position.set(0, 2.0, 0.95);
-    entityGroup.add(upperBodyGroup, entityAuraLight, scareLight);
-    entityGroup.position.set(25, 0, -25); scene.add(entityGroup);
+    entityGroup.add(fallbackMonsterGroup, entityAuraLight, scareLight);
+    entityGroup.position.set(25, 0, -25);
+    scene.add(entityGroup);
+
+    let mixer = null;
+    let glbLoaded = false;
+    const gltfLoader = new GLTFLoader();
+    gltfLoader.load(
+      './country_road_creature_rig%20(1).glb',
+      (gltf) => {
+        const model = gltf.scene;
+        model.traverse((child) => {
+          if (child.isMesh) {
+            child.castShadow = true;
+            child.receiveShadow = true;
+          }
+        });
+
+        // Normalizza altezza a ~2.55m e centra sui piedi
+        const box = new THREE.Box3().setFromObject(model);
+        const size = new THREE.Vector3();
+        const center = new THREE.Vector3();
+        box.getSize(size);
+        box.getCenter(center);
+        if (size.y > 0.001) {
+          const s = 2.55 / size.y;
+          model.scale.setScalar(s);
+          model.position.set(-center.x * s, -box.min.y * s, -center.z * s);
+        }
+
+        const glbContainer = new THREE.Group();
+        glbContainer.add(model);
+        entityGroup.add(glbContainer);
+        fallbackMonsterGroup.visible = false;
+        glbLoaded = true;
+
+        if (gltf.animations && gltf.animations.length > 0) {
+          mixer = new THREE.AnimationMixer(model);
+          const action = mixer.clipAction(gltf.animations[0]);
+          action.play();
+        }
+      },
+      undefined,
+      () => {
+        fallbackMonsterGroup.visible = true;
+      }
+    );
 
     const dustCount = 420, dustGeo = new THREE.BufferGeometry(), dustPos = new Float32Array(dustCount * 3);
     for (let i = 0; i < dustCount * 3; i += 3) {
@@ -986,6 +1025,8 @@
       const dt = Math.min(clock.getDelta(), 0.1), elapsed = clock.elapsedTime;
       const isNightmare = difficulty === 'nightmare';
 
+      if (mixer) mixer.update(dt);
+
       emergencyLights.forEach(el => { el.light.intensity = Math.sin(elapsed * 9 + el.phase) * Math.cos(elapsed * 23) > 0.85 ? 0.2 : el.base; });
       if (portalGroup.visible) { portalRing.rotation.z += dt * 2.5; portalCore.scale.setScalar(0.95 + Math.sin(elapsed * 6) * 0.06); }
       let distToPlayer = Math.hypot(camera.position.x - entityGroup.position.x, camera.position.z - entityGroup.position.z);
@@ -1022,8 +1063,10 @@
         bloodSplatter.style.opacity = String(Math.min(1, 0.65 + progress * 0.45));
 
         camera.fov = THREE.MathUtils.lerp(72, 46, Math.min(1, progress * 1.8)); camera.updateProjectionMatrix();
-        leftArm.pivot.rotation.x = -1.35 + Math.sin(elapsed * 65) * 0.38; rightArm.pivot.rotation.x = -1.35 - Math.sin(elapsed * 65) * 0.38;
-        headGroup.rotation.z = Math.sin(elapsed * 75) * 0.42; jawGroup.rotation.x = 0.56;
+        if (!glbLoaded) {
+          leftArm.pivot.rotation.x = -1.35 + Math.sin(elapsed * 65) * 0.38; rightArm.pivot.rotation.x = -1.35 - Math.sin(elapsed * 65) * 0.38;
+          headGroup.rotation.z = Math.sin(elapsed * 75) * 0.42; jawGroup.rotation.x = 0.56;
+        }
 
         const fallDrop = progress > 0.65 ? (progress - 0.65) * 2.8 : 0;
         const fallRoll = progress > 0.65 ? (progress - 0.65) * 1.4 : 0;
@@ -1138,17 +1181,19 @@
 
         const huntingAnim = aiState === 'HUNT' || aiState === 'ALERT';
         const walkRate = huntingAnim ? 12.5 : 5.8;
-        upperBodyGroup.position.y = 1.12 + Math.abs(Math.sin(elapsed * walkRate)) * 0.075;
-        upperBodyGroup.rotation.z = Math.sin(elapsed * walkRate * 0.5) * 0.1;
-        ribcage.scale.set(1.26, 1.18 + Math.sin(elapsed * (huntingAnim ? 11 : 4.2)) * 0.04, 0.88);
-        headGroup.rotation.z = Math.sin(elapsed * 4.2) * 0.22 + (huntingAnim ? Math.sin(elapsed * 28) * 0.04 : 0);
-        jawGroup.rotation.x = huntingAnim ? 0.36 + Math.sin(elapsed * 16) * 0.06 : 0.14;
+        if (!glbLoaded) {
+          upperBodyGroup.position.y = 1.12 + Math.abs(Math.sin(elapsed * walkRate)) * 0.075;
+          upperBodyGroup.rotation.z = Math.sin(elapsed * walkRate * 0.5) * 0.1;
+          ribcage.scale.set(1.26, 1.18 + Math.sin(elapsed * (huntingAnim ? 11 : 4.2)) * 0.04, 0.88);
+          headGroup.rotation.z = Math.sin(elapsed * 4.2) * 0.22 + (huntingAnim ? Math.sin(elapsed * 28) * 0.04 : 0);
+          jawGroup.rotation.x = huntingAnim ? 0.36 + Math.sin(elapsed * 16) * 0.06 : 0.14;
 
-        leftLeg.rotation.x = Math.sin(elapsed * walkRate) * 0.55;
-        rightLeg.rotation.x = -Math.sin(elapsed * walkRate) * 0.55;
-        const reach = huntingAnim ? -0.92 : -0.25;
-        leftArm.pivot.rotation.x = reach + Math.sin(elapsed * walkRate) * 0.34;
-        rightArm.pivot.rotation.x = reach - Math.sin(elapsed * walkRate) * 0.34;
+          leftLeg.rotation.x = Math.sin(elapsed * walkRate) * 0.55;
+          rightLeg.rotation.x = -Math.sin(elapsed * walkRate) * 0.55;
+          const reach = huntingAnim ? -0.92 : -0.25;
+          leftArm.pivot.rotation.x = reach + Math.sin(elapsed * walkRate) * 0.34;
+          rightArm.pivot.rotation.x = reach - Math.sin(elapsed * walkRate) * 0.34;
+        }
 
         if (distToPlayer < 18) {
           const proximity = (18 - distToPlayer) / 18;
