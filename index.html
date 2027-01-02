@@ -441,61 +441,6 @@
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     document.body.appendChild(renderer.domElement);
 
-    function hash3(x, y, z) {
-      const n = Math.sin(x * 127.1 + y * 311.7 + z * 74.7) * 43758.5453123;
-      return n - Math.floor(n);
-    }
-    function displaceOrganicGeometry(geo, amp, freq = 3.2, biasY = 0) {
-      const pos = geo.attributes.position;
-      const v = new THREE.Vector3();
-      for (let i = 0; i < pos.count; i++) {
-        v.fromBufferAttribute(pos, i);
-        const n = (hash3(v.x * freq, v.y * freq, v.z * freq) - 0.5) * 2.0;
-        const n2 = Math.sin(v.y * freq * 2.1 + v.x * 4.3) * 0.5;
-        const d = (n * 0.65 + n2 * 0.35) * amp;
-        v.addScaledVector(v.clone().normalize(), d);
-        v.y += biasY * Math.max(0, v.y);
-        pos.setXYZ(i, v.x, v.y, v.z);
-      }
-      geo.computeVertexNormals();
-      return geo;
-    }
-
-    function makeFleshTextures() {
-      const c = document.createElement('canvas'); c.width = 256; c.height = 256;
-      const ctx = c.getContext('2d');
-      ctx.fillStyle = '#2d2324'; ctx.fillRect(0, 0, 256, 256);
-
-      for (let i = 0; i < 65; i++) {
-        const x = Math.random() * 256, y = Math.random() * 256, r = 8 + Math.random() * 34;
-        const g = ctx.createRadialGradient(x, y, 1, x, y, r);
-        const dark = Math.random() > 0.35;
-        g.addColorStop(0, dark ? 'rgba(16, 10, 13, 0.55)' : 'rgba(92, 24, 30, 0.32)');
-        g.addColorStop(1, 'rgba(0,0,0,0)');
-        ctx.fillStyle = g; ctx.fillRect(0, 0, 256, 256);
-      }
-      ctx.lineCap = 'round';
-      for (let v = 0; v < 28; v++) {
-        let x = Math.random() * 256, y = Math.random() * 256;
-        ctx.strokeStyle = `rgba(110, 22, 30, ${0.18 + Math.random() * 0.25})`;
-        ctx.lineWidth = 0.8 + Math.random() * 1.8;
-        ctx.beginPath(); ctx.moveTo(x, y);
-        for (let s = 0; s < 5; s++) {
-          x += (Math.random() - 0.5) * 32; y += (Math.random() - 0.5) * 32;
-          ctx.lineTo(x, y);
-        }
-        ctx.stroke();
-      }
-      for (let i = 0; i < 5500; i++) {
-        const x = Math.random() * 256, y = Math.random() * 256;
-        ctx.fillStyle = Math.random() > 0.5 ? 'rgba(255,220,220,0.05)' : 'rgba(0,0,0,0.22)';
-        ctx.fillRect(x, y, 1.5, 1.5);
-      }
-      const tex = new THREE.CanvasTexture(c);
-      tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-      return tex;
-    }
-
     function makeWallTextures() {
       const c = document.createElement('canvas'); c.width = 256; c.height = 256;
       const ctx = c.getContext('2d');
@@ -535,7 +480,6 @@
     }
 
     const baseTex = makeWallTextures();
-    const fleshTex = makeFleshTextures();
     const floorTex = baseTex.clone(); floorTex.needsUpdate = true; floorTex.repeat.set(28, 28);
     const wallTex = baseTex.clone(); wallTex.needsUpdate = true; wallTex.repeat.set(1, 2);
 
@@ -651,136 +595,26 @@
       batteries.push({ mesh: group, collected: false });
     });
 
-    // --- MOSTRO: GLB ESTERNO (STESSA TAGLIA DEL MOSTRO GEOMETRICO) ---
+    // --- MOSTRO: GLB ESTERNO (SCALA CONTROLLATA) + FALLBACK ---
     const entityGroup = new THREE.Group();
-    const fleshMat = new THREE.MeshStandardMaterial({
-      map: fleshTex, bumpMap: fleshTex, bumpScale: 0.085,
-      roughness: 0.58, metalness: 0.08
-    });
-    const wetTissueMat = new THREE.MeshStandardMaterial({
-      color: 0x3b0811, map: fleshTex, bumpMap: fleshTex, bumpScale: 0.06,
-      roughness: 0.16, metalness: 0.12
-    });
-    const ivoryBoneMat = new THREE.MeshStandardMaterial({
-      color: 0x8b7e76, bumpMap: fleshTex, bumpScale: 0.03,
-      roughness: 0.42, metalness: 0.06
-    });
-
-    function createLeg(side) {
-      const legPivot = new THREE.Group();
-      legPivot.position.set(side * 0.24, 1.12, 0);
-      const thighGeo = displaceOrganicGeometry(new THREE.CylinderGeometry(0.13, 0.085, 0.62, 14, 6), 0.025, 4.0);
-      const thigh = new THREE.Mesh(thighGeo, fleshMat);
-      thigh.position.set(0, -0.28, 0.04); thigh.rotation.x = -0.18; thigh.castShadow = true;
-      legPivot.add(thigh);
-
-      const knee = new THREE.Mesh(displaceOrganicGeometry(new THREE.SphereGeometry(0.105, 12, 12), 0.018, 5.0), fleshMat);
-      knee.position.set(0, -0.56, 0.11); legPivot.add(knee);
-
-      const shinGeo = displaceOrganicGeometry(new THREE.CylinderGeometry(0.082, 0.055, 0.58, 12, 5), 0.018, 4.5);
-      const shin = new THREE.Mesh(shinGeo, fleshMat);
-      shin.position.set(0, -0.84, 0.05); shin.rotation.x = 0.12; shin.castShadow = true;
-      legPivot.add(shin);
-      return legPivot;
-    }
-    const leftLeg = createLeg(-1), rightLeg = createLeg(1);
-
-    const upperBodyGroup = new THREE.Group();
-    upperBodyGroup.position.set(0, 1.12, 0);
-
-    const pelvis = new THREE.Mesh(displaceOrganicGeometry(new THREE.SphereGeometry(0.27, 16, 14), 0.035, 3.5), fleshMat);
-    pelvis.scale.set(1.15, 0.72, 0.85); pelvis.position.y = 0.05; upperBodyGroup.add(pelvis);
-
-    const ribcageGeo = displaceOrganicGeometry(new THREE.SphereGeometry(0.38, 18, 16), 0.05, 3.8);
-    const ribcage = new THREE.Mesh(ribcageGeo, fleshMat);
-    ribcage.scale.set(1.26, 1.18, 0.88); ribcage.position.set(0, 0.58, 0.09); ribcage.rotation.x = 0.28; ribcage.castShadow = true;
-    upperBodyGroup.add(ribcage);
-
-    for (let s = 0; s < 7; s++) {
-      const vert = new THREE.Mesh(displaceOrganicGeometry(new THREE.SphereGeometry(0.068, 10, 10), 0.014, 6), ivoryBoneMat);
-      vert.position.set(0, 0.16 + s * 0.13, -0.18 - Math.sin(s * 0.4) * 0.06);
-      upperBodyGroup.add(vert);
-    }
-
-    const headGroup = new THREE.Group();
-    headGroup.position.set(0, 1.08, 0.22);
-
-    const skullGeo = displaceOrganicGeometry(new THREE.SphereGeometry(0.23, 18, 16), 0.032, 4.2);
-    const skull = new THREE.Mesh(skullGeo, fleshMat);
-    skull.scale.set(0.84, 1.18, 1.08); skull.castShadow = true; headGroup.add(skull);
-
-    const jawGroup = new THREE.Group();
-    jawGroup.position.set(0, -0.11, 0.05);
-    const jawMesh = new THREE.Mesh(displaceOrganicGeometry(new THREE.BoxGeometry(0.18, 0.16, 0.21, 4, 4, 4), 0.02, 5), wetTissueMat);
-    jawMesh.position.set(0, -0.08, 0.03); jawGroup.add(jawMesh);
-
-    const toothGeo = new THREE.ConeGeometry(0.014, 0.065, 6);
-    [-0.055, -0.028, 0, 0.028, 0.055].forEach((tx, idx) => {
-      const topT = new THREE.Mesh(toothGeo, ivoryBoneMat);
-      topT.position.set(tx, -0.04, 0.18); topT.rotation.x = Math.PI; topT.scale.y = idx === 2 ? 1.25 : 0.95;
-      headGroup.add(topT);
-      if (idx % 2 === 0) {
-        const botT = new THREE.Mesh(toothGeo, ivoryBoneMat);
-        botT.position.set(tx * 0.85, -0.01, 0.11); jawGroup.add(botT);
-      }
-    });
-    headGroup.add(jawGroup);
-
-    const scleraMat = new THREE.MeshStandardMaterial({ color: 0x1a090c, roughness: 0.15 });
-    const pupilMat = new THREE.MeshBasicMaterial({ color: 0xff1e38 });
-    function createEye(side) {
-      const g = new THREE.Group();
-      g.position.set(side * 0.078, 0.035, 0.185);
-      const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.048, 12, 12), scleraMat);
-      const iris = new THREE.Mesh(new THREE.SphereGeometry(0.022, 10, 10), pupilMat);
-      iris.position.z = 0.036;
-      g.add(bulb, iris);
-      return { group: g, iris };
-    }
-    const eyeL = createEye(-1), eyeR = createEye(1);
-    headGroup.add(eyeL.group, eyeR.group);
-    upperBodyGroup.add(headGroup);
-
-    function createArm(side) {
-      const pivot = new THREE.Group();
-      pivot.position.set(side * 0.44, 0.88, 0.08);
-      const shoulder = new THREE.Mesh(displaceOrganicGeometry(new THREE.SphereGeometry(0.125, 12, 12), 0.022, 5), fleshMat);
-      pivot.add(shoulder);
-
-      const upperArm = new THREE.Mesh(displaceOrganicGeometry(new THREE.CylinderGeometry(0.08, 0.056, 0.72, 12, 5), 0.018, 4.5), fleshMat);
-      upperArm.position.set(side * 0.03, -0.35, 0.06); upperArm.rotation.x = -0.22; upperArm.castShadow = true;
-      pivot.add(upperArm);
-
-      const forearmGroup = new THREE.Group();
-      forearmGroup.position.set(side * 0.04, -0.7, 0.14);
-      const forearm = new THREE.Mesh(displaceOrganicGeometry(new THREE.CylinderGeometry(0.058, 0.038, 0.76, 10, 5), 0.015, 5), wetTissueMat);
-      forearm.position.y = -0.36; forearm.castShadow = true; forearmGroup.add(forearm);
-
-      for (let f = -1.5; f <= 1.5; f += 1) {
-        const finger = new THREE.Mesh(new THREE.ConeGeometry(0.016, 0.36, 6), ivoryBoneMat);
-        finger.position.set(f * 0.026, -0.9, 0.05); finger.rotation.x = Math.PI + 0.32;
-        forearmGroup.add(finger);
-      }
-      pivot.add(forearmGroup);
-      return { pivot, forearm: forearmGroup };
-    }
-    const leftArm = createArm(-1), rightArm = createArm(1);
-    upperBodyGroup.add(leftArm.pivot, rightArm.pivot);
-
-    const fallbackMonsterGroup = new THREE.Group();
-    fallbackMonsterGroup.add(leftLeg, rightLeg, upperBodyGroup);
-
-    // Misura l'altezza reale del primo mostro geometrico per allineare il GLB alla stessa taglia
-    const referenceBox = new THREE.Box3().setFromObject(fallbackMonsterGroup);
-    const referenceSize = new THREE.Vector3();
-    referenceBox.getSize(referenceSize);
-    const targetMonsterHeight = Math.max(1.85, Math.min(2.35, referenceSize.y || 2.15));
-
     const entityAuraLight = new THREE.PointLight(0xff002b, 1.4, 5.0); entityAuraLight.position.set(0, 1.9, 0.6);
     const scareLight = new THREE.PointLight(0xff1e42, 0, 7); scareLight.position.set(0, 2.0, 0.95);
-    entityGroup.add(fallbackMonsterGroup, entityAuraLight, scareLight);
+    entityGroup.add(entityAuraLight, scareLight);
     entityGroup.position.set(25, 0, -25);
     scene.add(entityGroup);
+
+    // Fallback geometrico semplice (taglia normale ~2.1m)
+    const fallbackMonsterGroup = new THREE.Group();
+    const fbMat = new THREE.MeshStandardMaterial({ color: 0x4a161d, roughness: 0.7 });
+    const fbBody = new THREE.Mesh(new THREE.CapsuleGeometry(0.28, 1.15, 6, 10), fbMat);
+    fbBody.position.y = 1.05;
+    const fbHead = new THREE.Mesh(new THREE.SphereGeometry(0.22, 10, 10), fbMat);
+    fbHead.position.y = 1.95;
+    fallbackMonsterGroup.add(fbBody, fbHead);
+    entityGroup.add(fallbackMonsterGroup);
+
+    // Regola qui la taglia del GLB se serve (0.18–0.35 è tipico per modelli importati grandi)
+    const GLB_SCALE = 0.22;
 
     let mixer = null;
     let glbLoaded = false;
@@ -796,19 +630,11 @@
           }
         });
 
-        const box = new THREE.Box3().setFromObject(model);
-        const size = new THREE.Vector3();
-        const center = new THREE.Vector3();
-        box.getSize(size);
-        box.getCenter(center);
-        if (size.y > 0.001) {
-          const s = targetMonsterHeight / size.y;
-          model.scale.setScalar(s);
-          model.position.set(-center.x * s, -box.min.y * s, -center.z * s);
-        }
-
         const glbContainer = new THREE.Group();
+        model.scale.setScalar(GLB_SCALE);
+        model.position.set(0, 0, 0);
         glbContainer.add(model);
+
         entityGroup.add(glbContainer);
         fallbackMonsterGroup.visible = false;
         glbLoaded = true;
@@ -960,7 +786,7 @@
       if (jumpscareActive) return;
       jumpscareActive = true; jumpscareTimer = jumpscareDuration; isSprinting = false; btnSprint.classList.remove('active');
       if (breathGain && audioCtx) breathGain.gain.setTargetAtTime(0, audioCtx.currentTime, 0.05);
-      scareLight.intensity = 28; eyeL.iris.scale.set(2.1, 2.1, 2.1); eyeR.iris.scale.set(2.1, 2.1, 2.1);
+      scareLight.intensity = 28;
       scareBars.style.opacity = '0.95'; bloodSplatter.style.opacity = '0.92';
       shockwaveRing.visible = true; shockwaveRing.position.set(camera.position.x, 0.04, camera.position.z);
       shockwaveRing.scale.set(1, 1, 1); shockwaveRing.material.opacity = 0.9;
@@ -973,8 +799,7 @@
       playing = false; jumpscareActive = false; camera.fov = 72; camera.updateProjectionMatrix();
       scene.background.copy(baseFogColor); scene.fog.color.copy(baseFogColor);
       if (breathGain && audioCtx) breathGain.gain.setTargetAtTime(0, audioCtx.currentTime, 0.08);
-      scareLight.intensity = 0; eyeL.iris.scale.set(1, 1, 1); eyeR.iris.scale.set(1, 1, 1);
-      leftArm.pivot.rotation.x = 0; rightArm.pivot.rotation.x = 0; headGroup.rotation.z = 0; jawGroup.rotation.x = 0.14;
+      scareLight.intensity = 0;
       scareFlash.style.background = 'rgba(217, 4, 41, 0)'; scareBars.style.opacity = '0'; bloodSplatter.style.opacity = '0';
       shockwaveRing.visible = false; sonarWaveRing.visible = false; vignette.style.boxShadow = 'none'; objBanner.style.opacity = '0';
       joyTouchId = null; lookTouchId = null; isSprinting = false; btnSprint.classList.remove('active');
@@ -1010,8 +835,7 @@
       keys.forEach(k => { k.collected = false; k.mesh.visible = true; });
       batteries.forEach(b => { b.collected = false; b.mesh.visible = true; });
       entityGroup.position.set(25, 0, -25);
-      leftArm.pivot.rotation.x = 0; rightArm.pivot.rotation.x = 0; headGroup.rotation.z = 0; jawGroup.rotation.x = 0.14;
-      scareLight.intensity = 0; eyeL.iris.scale.set(1, 1, 1); eyeR.iris.scale.set(1, 1, 1);
+      scareLight.intensity = 0;
       scareFlash.style.background = 'rgba(217, 4, 41, 0)'; scareBars.style.opacity = '0'; bloodSplatter.style.opacity = '0';
       overlay.style.display = 'none'; jumpscareActive = false; playing = true;
     }
@@ -1068,10 +892,6 @@
         bloodSplatter.style.opacity = String(Math.min(1, 0.65 + progress * 0.45));
 
         camera.fov = THREE.MathUtils.lerp(72, 46, Math.min(1, progress * 1.8)); camera.updateProjectionMatrix();
-        if (!glbLoaded) {
-          leftArm.pivot.rotation.x = -1.35 + Math.sin(elapsed * 65) * 0.38; rightArm.pivot.rotation.x = -1.35 - Math.sin(elapsed * 65) * 0.38;
-          headGroup.rotation.z = Math.sin(elapsed * 75) * 0.42; jawGroup.rotation.x = 0.56;
-        }
 
         const fallDrop = progress > 0.65 ? (progress - 0.65) * 2.8 : 0;
         const fallRoll = progress > 0.65 ? (progress - 0.65) * 1.4 : 0;
@@ -1185,19 +1005,8 @@
         entityGroup.lookAt(camera.position.x, 0, camera.position.z);
 
         const huntingAnim = aiState === 'HUNT' || aiState === 'ALERT';
-        const walkRate = huntingAnim ? 12.5 : 5.8;
         if (!glbLoaded) {
-          upperBodyGroup.position.y = 1.12 + Math.abs(Math.sin(elapsed * walkRate)) * 0.075;
-          upperBodyGroup.rotation.z = Math.sin(elapsed * walkRate * 0.5) * 0.1;
-          ribcage.scale.set(1.26, 1.18 + Math.sin(elapsed * (huntingAnim ? 11 : 4.2)) * 0.04, 0.88);
-          headGroup.rotation.z = Math.sin(elapsed * 4.2) * 0.22 + (huntingAnim ? Math.sin(elapsed * 28) * 0.04 : 0);
-          jawGroup.rotation.x = huntingAnim ? 0.36 + Math.sin(elapsed * 16) * 0.06 : 0.14;
-
-          leftLeg.rotation.x = Math.sin(elapsed * walkRate) * 0.55;
-          rightLeg.rotation.x = -Math.sin(elapsed * walkRate) * 0.55;
-          const reach = huntingAnim ? -0.92 : -0.25;
-          leftArm.pivot.rotation.x = reach + Math.sin(elapsed * walkRate) * 0.34;
-          rightArm.pivot.rotation.x = reach - Math.sin(elapsed * walkRate) * 0.34;
+          fallbackMonsterGroup.position.y = Math.abs(Math.sin(elapsed * (huntingAnim ? 12 : 6))) * 0.06;
         }
 
         if (distToPlayer < 18) {
