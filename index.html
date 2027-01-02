@@ -651,7 +651,7 @@
       batteries.push({ mesh: group, collected: false });
     });
 
-    // --- MOSTRO: GLB ESTERNO + FALLBACK ORGANICO ---
+    // --- MOSTRO: GLB ESTERNO (STESSA TAGLIA DEL MOSTRO GEOMETRICO) ---
     const entityGroup = new THREE.Group();
     const fleshMat = new THREE.MeshStandardMaterial({
       map: fleshTex, bumpMap: fleshTex, bumpScale: 0.085,
@@ -770,6 +770,12 @@
     const fallbackMonsterGroup = new THREE.Group();
     fallbackMonsterGroup.add(leftLeg, rightLeg, upperBodyGroup);
 
+    // Misura l'altezza reale del primo mostro geometrico per allineare il GLB alla stessa taglia
+    const referenceBox = new THREE.Box3().setFromObject(fallbackMonsterGroup);
+    const referenceSize = new THREE.Vector3();
+    referenceBox.getSize(referenceSize);
+    const targetMonsterHeight = Math.max(1.85, Math.min(2.35, referenceSize.y || 2.15));
+
     const entityAuraLight = new THREE.PointLight(0xff002b, 1.4, 5.0); entityAuraLight.position.set(0, 1.9, 0.6);
     const scareLight = new THREE.PointLight(0xff1e42, 0, 7); scareLight.position.set(0, 2.0, 0.95);
     entityGroup.add(fallbackMonsterGroup, entityAuraLight, scareLight);
@@ -790,14 +796,13 @@
           }
         });
 
-        // Normalizza altezza a ~2.55m e centra sui piedi
         const box = new THREE.Box3().setFromObject(model);
         const size = new THREE.Vector3();
         const center = new THREE.Vector3();
         box.getSize(size);
         box.getCenter(center);
         if (size.y > 0.001) {
-          const s = 2.55 / size.y;
+          const s = targetMonsterHeight / size.y;
           model.scale.setScalar(s);
           model.position.set(-center.x * s, -box.min.y * s, -center.z * s);
         }
